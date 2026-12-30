@@ -151,8 +151,8 @@ Security group inbound rules:
 | Port | Source | Why |
 | --- | --- | --- |
 | 22 | `0.0.0.0/0` | GitHub's runners connect from changing addresses, so limiting this to your own IP makes deployments fail. Keep SSH key-only (the Ubuntu default). |
-| 80 | `0.0.0.0/0` | API over HTTP |
-| 443 | `0.0.0.0/0` | Only once HTTPS is configured |
+| 80 | `0.0.0.0/0` | HTTP and Let's Encrypt certificate validation |
+| 443 | `0.0.0.0/0` | HTTPS API |
 
 Do not open port 5000 or MongoDB's port.
 
@@ -180,7 +180,7 @@ Set `MONGODB_URI` to your Atlas connection string and allow the EC2 public IP (`
 
 Put single quotes around any `.env` value that contains `$`, because Docker Compose otherwise treats it as a variable.
 
-Generate separate values for `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `IP_HASH_SALT` with `openssl rand -hex 48`. Set `CORS_ORIGINS` to the exact website/admin origins, and set `PUBLIC_URL` to the public API URL. Set up DNS and HTTPS before using admin login in production: `COOKIE_SECURE=true` requires HTTPS. The IP-only HTTP endpoint is suitable for an initial connectivity check, not production authentication.
+Generate separate values for `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `IP_HASH_SALT` with `openssl rand -hex 48`. Set `CORS_ORIGINS` to the exact website/admin origins, and set `PUBLIC_URL=https://api.sunvikahomes.com`. The Compose stack uses Caddy in front of Nginx; Caddy automatically obtains and renews the TLS certificate. Create a DNS A record for `api.sunvikahomes.com` pointing to the instance's Elastic IP and allow inbound ports 80 and 443 before deploying. Keep `COOKIE_SECURE=true`; do not use admin login over the IP-only HTTP endpoint.
 
 After the first deploy, create the database indexes, initial content and first administrator. Set `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` in the instance `.env` before running the seed command if you want it to create the first admin. Run the seed in a one-off container so it reads the updated environment file:
 
@@ -210,9 +210,9 @@ Add these **repository variables** under **Settings â†’ Secrets and variables â†
 
 Push to `main` to run lint, type-check, tests, and build. Only if those steps pass will GitHub Actions copy the source to EC2 and rebuild and restart the containers there. The workflow deliberately excludes `.env`, `.env.*`, uploads, and local dependencies. Configure the instance `.env` once; subsequent deployments leave it untouched. Check **Actions** in GitHub for deployment logs.
 
-After a successful deployment, check `http://16.178.71.92/health` and `http://16.178.71.92/ready`. These HTTP URLs are for the initial connectivity check only.
+After a successful deployment, check `https://api.sunvikahomes.com/health` and `https://api.sunvikahomes.com/ready`.
 
-The included Nginx container currently serves HTTP on port 80. Configure a domain and TLS termination before production use, then update `PUBLIC_URL`, `CORS_ORIGINS`, and `COOKIE_DOMAIN` as needed.
+The Nginx container proxies requests to the API, while Caddy handles public HTTP/HTTPS and automatic certificate renewal. Keep the Caddy data volume (`caddy_data`) so certificates persist across deployments.
 
 ## Production checklist
 

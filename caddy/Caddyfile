@@ -1,0 +1,3 @@
+api.sunvikahomes.com {
+    reverse_proxy nginx:80
+}

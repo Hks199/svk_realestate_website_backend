@@ -98,24 +98,29 @@ jobs:
           cd "$deploy_path"
           docker compose build api
           if ! docker compose up -d --remove-orphans; then
-            docker compose logs --tail=100 api nginx
+            docker compose logs --tail=100 api nginx caddy
             exit 1
           fi
-          # Nginx resolves the API container's address only when it starts.
-          docker compose up -d --no-deps --force-recreate nginx
+          # Restart Nginx to refresh the API address while keeping its address stable for Caddy.
+          docker compose restart nginx
 
           for attempt in $(seq 1 60); do
             container_id=$(docker compose ps -q api)
             nginx_id=$(docker compose ps -q nginx)
+            caddy_id=$(docker compose ps -q caddy)
             api_status=""
             nginx_status=""
+            caddy_status=""
             if [ -n "$container_id" ]; then
               api_status=$(docker inspect --format '{{.State.Health.Status}}' "$container_id" 2>/dev/null || true)
             fi
             if [ -n "$nginx_id" ]; then
               nginx_status=$(docker inspect --format '{{.State.Health.Status}}' "$nginx_id" 2>/dev/null || true)
             fi
-            if [ "$api_status" = "healthy" ] && [ "$nginx_status" = "healthy" ]; then
+            if [ -n "$caddy_id" ]; then
+              caddy_status=$(docker inspect --format '{{.State.Health.Status}}' "$caddy_id" 2>/dev/null || true)
+            fi
+            if [ "$api_status" = "healthy" ] && [ "$nginx_status" = "healthy" ] && [ "$caddy_status" = "healthy" ]; then
               docker compose ps
               docker image prune -f
               exit 0
@@ -124,6 +129,19 @@ jobs:
           done
 
           docker compose ps
-          docker compose logs --tail=100 api nginx
+          docker compose logs --tail=100 api nginx caddy
           exit 1
           REMOTE
+
+      - name: Verify public HTTPS endpoint
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --output /dev/null https://api.sunvikahomes.com/ready; then
+              curl --fail --show-error --silent https://api.sunvikahomes.com/ready
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "HTTPS health check failed; confirm DNS and EC2 inbound TCP ports 80 and 443." >&2
+          exit 1
