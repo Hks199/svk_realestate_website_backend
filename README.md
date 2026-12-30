@@ -138,6 +138,82 @@ NEXT_PUBLIC_API_URL=http://localhost:5000
 
 Add the website's origin to `CORS_ORIGINS` here. Without the variable, the site keeps using its own `/api/contact` route.
 
+## Deploying to EC2
+
+The included Docker setup runs the API and Nginx in containers. MongoDB is expected to be an external MongoDB 7+ service (MongoDB Atlas is recommended); uploaded media is stored in the configured S3 bucket. Do not run production data from the container filesystem.
+
+### Prepare the EC2 instance
+
+Use an Ubuntu 22.04/24.04 EC2 instance with an Elastic IP (a normal public IP changes when the instance is stopped and started).
+
+Security group inbound rules:
+
+| Port | Source | Why |
+| --- | --- | --- |
+| 22 | `0.0.0.0/0` | GitHub's runners connect from changing addresses, so limiting this to your own IP makes deployments fail. Keep SSH key-only (the Ubuntu default). |
+| 80 | `0.0.0.0/0` | API over HTTP |
+| 443 | `0.0.0.0/0` | Only once HTTPS is configured |
+
+Do not open port 5000 or MongoDB's port.
+
+From the repository root on your computer, run the one-time setup. It installs Docker, adds swap on small instances and creates `/opt/sunvika-realestate-backend`:
+
+```bash
+scp -i your-key.pem deploy/ec2-setup.sh ubuntu@16.178.71.92:~
+ssh -i your-key.pem ubuntu@16.178.71.92 "bash ec2-setup.sh"
+```
+
+From the repository root on your computer, copy the template to the instance (use the AMI's SSH username if it is not `ubuntu`):
+
+```bash
+scp -i your-key.pem .env.production.example ubuntu@16.178.71.92:/opt/sunvika-realestate-backend/.env
+```
+
+On EC2, lock down and edit the environment file:
+
+```bash
+chmod 600 /opt/sunvika-realestate-backend/.env
+nano /opt/sunvika-realestate-backend/.env
+```
+
+Set `MONGODB_URI` to your Atlas connection string and allow the EC2 public IP (`16.178.71.92/32`, or your Elastic IP) in Atlas Network Access. Confirm the S3 bucket region and set `AWS_REGION` to that region. The template uses the selected `sunvikapvtltd-realestate-media` bucket. Attach an EC2 IAM role that can access that bucket instead of storing AWS access keys; grant `s3:ListBucket` on the bucket and `s3:GetObject`, `s3:PutObject`, and `s3:DeleteObject` on `realestate-website/media/*`. Set the instance's metadata response hop limit to 2 (EC2 → Actions → Instance settings → Modify instance metadata options); with a limit of 1 the container cannot read the role.
+
+Put single quotes around any `.env` value that contains `$`, because Docker Compose otherwise treats it as a variable.
+
+Generate separate values for `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `IP_HASH_SALT` with `openssl rand -hex 48`. Set `CORS_ORIGINS` to the exact website/admin origins, and set `PUBLIC_URL` to the public API URL. Set up DNS and HTTPS before using admin login in production: `COOKIE_SECURE=true` requires HTTPS. The IP-only HTTP endpoint is suitable for an initial connectivity check, not production authentication.
+
+After the first deploy, create the database indexes, initial content and first administrator. Set `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` in the instance `.env` before running the seed command if you want it to create the first admin. Run the seed in a one-off container so it reads the updated environment file:
+
+```bash
+cd /opt/sunvika-realestate-backend
+docker compose run --rm api node dist/scripts/seed.js
+```
+
+Remove `ADMIN_PASSWORD` from `.env` after the account is created. The seed script is idempotent; review its sample project/service content before publishing it.
+
+### Configure GitHub Actions
+
+Create an SSH key pair dedicated to deployments. Add its public key to the EC2 user's `~/.ssh/authorized_keys`. Add these **repository secrets** under **Settings → Secrets and variables → Actions → Secrets**:
+
+| Secret | Value |
+| --- | --- |
+| `EC2_SSH_PRIVATE_KEY` | The deployment private key, including its header/footer |
+| `EC2_KNOWN_HOSTS` | The verified EC2 SSH host-key line(s), obtained with `ssh-keyscan -H 16.178.71.92` and checked against the instance fingerprint |
+
+Add these **repository variables** under **Settings → Secrets and variables → Actions → Variables**:
+
+| Variable | Value |
+| --- | --- |
+| `EC2_HOST` | `16.178.71.92` (prefer the Elastic IP if one is assigned) |
+| `EC2_USER` | `ubuntu` (use the AMI's SSH user if it differs) |
+| `EC2_DEPLOY_PATH` | `/opt/sunvika-realestate-backend` |
+
+Push to `main` to run lint, type-check, tests, and build. Only if those steps pass will GitHub Actions copy the source to EC2 and rebuild and restart the containers there. The workflow deliberately excludes `.env`, `.env.*`, uploads, and local dependencies. Configure the instance `.env` once; subsequent deployments leave it untouched. Check **Actions** in GitHub for deployment logs.
+
+After a successful deployment, check `http://16.178.71.92/health` and `http://16.178.71.92/ready`. These HTTP URLs are for the initial connectivity check only.
+
+The included Nginx container currently serves HTTP on port 80. Configure a domain and TLS termination before production use, then update `PUBLIC_URL`, `CORS_ORIGINS`, and `COOKIE_DOMAIN` as needed.
+
 ## Production checklist
 
 - Set `NODE_ENV=production` and `COOKIE_SECURE=true`.
