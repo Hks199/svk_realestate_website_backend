@@ -24,7 +24,13 @@ export const SITE_DEFAULTS: SiteContent = {
     hours: "Mon – Sat, 10:00 AM – 7:00 PM",
     mapEmbed: "https://www.google.com/maps?q=Sunvika+Pvt.+Ltd.&ll=21.2309003,81.6396362&z=17&output=embed",
   },
-  socials: { facebook: "#", instagram: "#", linkedin: "#", youtube: "#", x: "" },
+  socials: {
+    facebook: "https://www.facebook.com/sunvikaofficial",
+    instagram: "https://www.instagram.com/sunvikaofficial",
+    linkedin: "https://www.linkedin.com/in/hr-manager-70abb8441",
+    youtube: "#",
+    x: "",
+  },
   stats: [
     { value: 18, suffix: "+", label: "Years of excellence" },
     { value: 42, suffix: "", label: "Projects delivered" },
