@@ -63,8 +63,16 @@ const schema = Joi.object({
     .pattern(/^[a-z0-9][a-z0-9-]{0,40}$/)
     .default("realestate-website"),
 
-  /** The website's on-demand revalidation endpoint, called after content changes. Optional. */
-  WEBSITE_REVALIDATE_URL: Joi.string().uri({ scheme: ["http", "https"] }).allow("").default(""),
+  /**
+   * The website's on-demand revalidation endpoint(s), called after content changes. Optional.
+   * Comma-separated to refresh several copies at once, e.g. the live site and a local one.
+   */
+  WEBSITE_REVALIDATE_URL: Joi.string()
+    .trim()
+    .pattern(/^https?:\/\/[^\s,]+(\s*,\s*https?:\/\/[^\s,]+)*$/)
+    .allow("")
+    .default("")
+    .messages({ "string.pattern.base": "WEBSITE_REVALIDATE_URL must be one or more http(s) URLs separated by commas" }),
   REVALIDATE_SECRET: Joi.string()
     .allow("")
     .default("")
@@ -141,7 +149,7 @@ export const env = {
     prefix: v.S3_PREFIX as string,
   },
   revalidate: {
-    url: v.WEBSITE_REVALIDATE_URL as string,
+    urls: csv(v.WEBSITE_REVALIDATE_URL as string),
     secret: v.REVALIDATE_SECRET as string,
   },
 } as const;

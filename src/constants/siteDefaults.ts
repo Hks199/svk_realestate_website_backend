@@ -22,7 +22,7 @@ export const SITE_DEFAULTS: SiteContent = {
     email: "hello@sunvika.in",
     address: "2nd Floor, Sunvika House, VIP Road, Raipur, Chhattisgarh 492001",
     hours: "Mon – Sat, 10:00 AM – 7:00 PM",
-    mapEmbed: "https://www.google.com/maps?q=VIP+Road+Raipur+Chhattisgarh&output=embed",
+    mapEmbed: "https://www.google.com/maps?q=Sunvika+Pvt.+Ltd.&ll=21.2309003,81.6396362&z=17&output=embed",
   },
   socials: { facebook: "#", instagram: "#", linkedin: "#", youtube: "#", x: "" },
   stats: [
