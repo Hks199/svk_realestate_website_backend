@@ -39,6 +39,8 @@ const CARD_PROJECTION = {
   possession: 1,
   "rera.status": 1,
   "media.cover": 1,
+  // The website shows a "Video tour" badge and hover preview on cards that have a video.
+  "media.video": 1,
   isFeatured: 1,
   isPublished: 1,
   distanceKm: 1,
