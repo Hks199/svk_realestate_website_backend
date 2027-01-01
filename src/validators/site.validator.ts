@@ -115,6 +115,14 @@ const sections = {
     keywords: Joi.array().items(Joi.string().trim().max(40)).max(20).default([]),
     ogImage: mediaUrl.allow(""),
   }),
+  brochure: Joi.object({
+    /** A PDF: uploaded to the media library (S3), or a link. Empty hides the download button. */
+    url: mediaUrl
+      .allow("")
+      .custom((v: string, h) => (v === "" || /\.pdf($|[?#])/i.test(v) ? v : h.error("any.invalid")))
+      .messages({ "any.invalid": "must be a PDF file" }),
+    label: Joi.string().trim().min(2).max(40).allow(""),
+  }),
 };
 
 export const SITE_SECTIONS = Object.keys(sections) as (keyof typeof sections)[];

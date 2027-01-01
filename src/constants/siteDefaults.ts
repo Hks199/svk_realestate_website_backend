@@ -147,4 +147,5 @@ export const SITE_DEFAULTS: SiteContent = {
     keywords: ["builders in Raipur", "flats in Raipur", "villas in Raipur", "rooftop solar Raipur"],
     ogImage: "",
   },
+  brochure: { url: "", label: "Brochure" },
 };

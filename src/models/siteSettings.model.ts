@@ -46,6 +46,8 @@ export interface ISiteSettings {
   process: { title: string; text: string }[];
   partners: string[];
   seo: { title?: string; description?: string; keywords: string[]; ogImage?: string };
+  /** Company brochure (PDF in the media library). Empty url hides the website's download button. */
+  brochure: { url?: string; label?: string };
   updatedBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -115,6 +117,7 @@ const siteSettingsSchema = new Schema<ISiteSettings>(
       { title: str(70), description: str(170), keywords: [str(40)], ogImage: str(500) },
       sub,
     ),
+    brochure: new Schema({ url: str(500), label: str(40) }, sub),
     updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true, toJSON: { versionKey: false } },

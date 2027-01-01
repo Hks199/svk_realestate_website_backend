@@ -165,7 +165,7 @@ export async function findUsage(url: string) {
     Service.find({ image: url }).select("title").lean(),
     Testimonial.find({ avatar: url }).select("name").lean(),
     SiteSettings.exists({
-      $or: [{ "company.logo": url }, { "seo.ogImage": url }, { "heroSlides.video": url }, { "heroSlides.poster": url }],
+      $or: [{ "company.logo": url }, { "seo.ogImage": url }, { "heroSlides.video": url }, { "heroSlides.poster": url }, { "brochure.url": url }],
     }),
   ]);
   return [

@@ -97,6 +97,14 @@ function inert(res: Response) {
   res.setHeader("X-Content-Type-Options", "nosniff");
 }
 
+/** A safe file name for Content-Disposition: letters, digits, "-", "_" and ".", with the stored file's extension. */
+export function downloadName(q: unknown, key: string) {
+  if (typeof q !== "string" || !q) return null;
+  const ext = key.slice(key.lastIndexOf("."));
+  const base = q.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[^\w.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "").slice(0, 80);
+  return base ? `${base}${ext}` : null;
+}
+
 const status = (err: unknown) => (err instanceof S3ServiceException ? err.$metadata.httpStatusCode : undefined);
 
 async function serveFromS3(req: Request, res: Response, next: NextFunction) {
@@ -123,6 +131,9 @@ async function serveFromS3(req: Request, res: Response, next: NextFunction) {
     if (obj.ContentRange) res.setHeader("Content-Range", obj.ContentRange);
     if (obj.ETag) res.setHeader("ETag", obj.ETag);
     if (obj.LastModified) res.setHeader("Last-Modified", obj.LastModified.toUTCString());
+    // ?download=Sunvika-Brochure.pdf saves the file under that name instead of opening it.
+    const name = downloadName(req.query.download, key);
+    if (name) res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
     if (req.method === "HEAD") {
       (obj.Body as Readable | undefined)?.destroy();
       return res.end();
