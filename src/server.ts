@@ -3,11 +3,14 @@ import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/db.js";
 import { env } from "./config/env.js";
 import { logger } from "./config/logger.js";
+import { checkMail } from "./services/mail.service.js";
 import { checkStorage } from "./services/storage.service.js";
 
 async function bootstrap() {
   await connectDatabase();
   await checkStorage();
+  // Not awaited: a slow mail server must not delay start-up.
+  void checkMail();
 
   const app = createApp();
   const server = createServer(app);

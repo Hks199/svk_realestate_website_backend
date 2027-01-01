@@ -67,14 +67,68 @@ export async function notifyNewLead(lead: Pick<ILead, "type" | "name" | "phone" 
     .join("")}</table>`;
 
   try {
-    await tx.sendMail({
+    const info = await tx.sendMail({
       from: env.mail.from,
       to: env.mail.notifyTo,
       subject: `${TYPE_LABEL[lead.type]}: ${lead.name.replace(/[\r\n]/g, " ")}`,
       html,
       ...(lead.email ? { replyTo: lead.email } : {}),
     });
+    logger.info({ leadId: String(lead._id), to: env.mail.notifyTo, messageId: info.messageId }, "Lead notification sent");
   } catch (err) {
     logger.error({ err, leadId: String(lead._id) }, "Failed to send lead notification");
+  }
+
+  if (lead.email) await acknowledgeLead(tx, lead);
+}
+
+const ACK_LINE: Record<ILead["type"], string> = {
+  enquiry: "Our advisor will call you within one working day.",
+  callback: "Our advisor will call you back within one working day.",
+  site_visit: "Our team will call you shortly to confirm your site visit.",
+  solar_quote: "Our solar advisor will call you with your quotation within one working day.",
+  construction_quote: "Our team will call you to walk you through your quotation.",
+};
+
+/**
+ * "We've received your request" to the visitor. Fixed wording (only their first name is
+ * inserted, escaped and shortened), so the form can't be used to send arbitrary mail.
+ */
+async function acknowledgeLead(tx: Transporter, lead: Pick<ILead, "type" | "name" | "phone" | "email"> & { _id: unknown }) {
+  const first = escapeHtml(lead.name.trim().split(/\s+/)[0]!.slice(0, 40));
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;color:#1a1a2e">
+  <h2 style="color:#01017C;margin:0 0 12px">Thank you, ${first}!</h2>
+  <p style="margin:0 0 12px">We have received your request. ${ACK_LINE[lead.type]}</p>
+  <p style="margin:0 0 12px">We will call you on <b>${escapeHtml(lead.phone)}</b>. If you need anything sooner, just reply to this email.</p>
+  <p style="margin:24px 0 0;color:#555">Warm regards,<br><b style="color:#FC6A00">Sunvika Private Limited</b><br>
+  <a href="https://sunvika.in" style="color:#01017C">sunvika.in</a></p>
+</div>`;
+  try {
+    await tx.sendMail({
+      from: env.mail.from,
+      to: lead.email!,
+      subject: "We have received your request | Sunvika",
+      html,
+      text: `Thank you, ${lead.name.trim().split(/\s+/)[0]!.slice(0, 40)}! We have received your request. ${ACK_LINE[lead.type]} We will call you on ${lead.phone}.\n\nSunvika Private Limited\nhttps://sunvika.in`,
+      ...(env.mail.notifyTo[0] ? { replyTo: env.mail.notifyTo[0] } : {}),
+    });
+    logger.info({ leadId: String(lead._id) }, "Lead acknowledgement sent to visitor");
+  } catch (err) {
+    logger.error({ err, leadId: String(lead._id) }, "Failed to send acknowledgement to visitor");
+  }
+}
+
+/** Logs at boot whether the mail server accepts the login, so a wrong password shows up at once. */
+export async function checkMail() {
+  const tx = getTransporter();
+  if (!tx) {
+    logger.warn("Email: SMTP not configured. Leads are saved, but nobody is emailed.");
+    return;
+  }
+  try {
+    await tx.verify();
+    logger.info({ host: env.mail.host, user: env.mail.user, notifyTo: env.mail.notifyTo }, "Email: SMTP login OK");
+  } catch (err) {
+    logger.error({ err, host: env.mail.host, user: env.mail.user }, "Email: SMTP login failed. Lead alerts will not be sent.");
   }
 }

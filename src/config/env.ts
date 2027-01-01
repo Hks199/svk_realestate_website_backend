@@ -42,7 +42,12 @@ const schema = Joi.object({
   SMTP_SECURE: Joi.boolean().default(false),
   SMTP_USER: Joi.string().allow("").default(""),
   SMTP_PASS: Joi.string().allow("").default(""),
+  /** Same as SMTP_PASS (either name works). For Gmail / Google Workspace use an App Password. */
+  SMTP_PASSWORD: Joi.string().allow("").default(""),
   MAIL_FROM: Joi.string().default("Sunvika Website <no-reply@sunvika.in>"),
+  /** Same as MAIL_FROM; wins when both are set. Gmail only sends as SMTP_USER (or its verified aliases). */
+  SMTP_FROM: Joi.string().allow("").default(""),
+  /** Who gets new-lead alerts (comma-separated). Defaults to SMTP_USER's mailbox. */
   LEAD_NOTIFY_TO: Joi.string().allow("").default(""),
 
   /** Public base URL of this API, used to build absolute links to uploaded files. */
@@ -135,9 +140,9 @@ export const env = {
     port: v.SMTP_PORT as number,
     secure: v.SMTP_SECURE as boolean,
     user: v.SMTP_USER as string,
-    pass: v.SMTP_PASS as string,
-    from: v.MAIL_FROM as string,
-    notifyTo: csv((v.LEAD_NOTIFY_TO as string) || ""),
+    pass: (v.SMTP_PASS as string) || (v.SMTP_PASSWORD as string),
+    from: (v.SMTP_FROM as string) || (v.MAIL_FROM as string),
+    notifyTo: csv((v.LEAD_NOTIFY_TO as string) || (v.SMTP_USER as string) || ""),
   },
   publicUrl: (v.PUBLIC_URL as string).replace(/\/+$/, ""),
   uploadDir: v.UPLOAD_DIR as string,

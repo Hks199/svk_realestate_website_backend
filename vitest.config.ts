@@ -20,6 +20,8 @@ export default defineConfig({
       UPLOAD_DIR: "node_modules/.cache/test-uploads",
       PUBLIC_URL: "http://api.test",
       CORS_ORIGINS: "http://localhost:3000",
+      // Tests never send real e-mail.
+      SMTP_HOST: "",
     },
   },
 });
