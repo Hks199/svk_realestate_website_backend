@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import * as audit from "../services/audit.service.js";
+import * as mail from "../services/mail.service.js";
 import * as media from "../services/media.service.js";
 import * as site from "../services/site.service.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -16,6 +17,20 @@ export async function getSite(req: Request, res: Response) {
   }
   res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
   ok(res, await site.getSite());
+}
+
+export async function mailStatus(_req: Request, res: Response) {
+  res.set("Cache-Control", "private, no-store");
+  ok(res, await mail.mailStatus());
+}
+
+export async function mailTest(_req: Request, res: Response) {
+  try {
+    const sent = await mail.sendTestMail();
+    ok(res, sent, { message: `Test email sent to ${sent.to.join(", ")}` });
+  } catch (err) {
+    throw ApiError.badRequest(`Could not send: ${(err as Error).message}`);
+  }
 }
 
 export async function updateSite(req: Request, res: Response) {

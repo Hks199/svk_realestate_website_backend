@@ -22,6 +22,9 @@ const editors = [authenticate, authorize("admin", "manager")];
 export const siteRoutes = Router();
 siteRoutes.get("/", optionalAuth, siteCtrl.getSite);
 siteRoutes.patch("/", ...editors, validate({ body: updateSiteSchema }), track("site", ["site"]), siteCtrl.updateSite);
+// E-mail delivery for lead alerts: status and a test send (admins only).
+siteRoutes.get("/mail-status", authenticate, authorize("admin"), siteCtrl.mailStatus);
+siteRoutes.post("/mail-test", authenticate, authorize("admin"), siteCtrl.mailTest);
 
 /* ───────────── /media: uploads library ─────────────
    Upload order matters: authenticate before the body is read, so anonymous

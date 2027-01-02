@@ -127,7 +127,11 @@ export async function submitLead(type: LeadType, input: PublicLeadInput, meta: R
     },
     { returnDocument: "after", sort: { lastSubmittedAt: -1 } },
   );
-  if (merged) return { lead: merged, duplicate: true };
+  if (merged) {
+    // Still tell the team: the person is asking again (often for a quicker call back).
+    notifyNewLead(merged, { repeat: merged.submissions }).catch((err) => logger.error({ err }, "notifyNewLead failed"));
+    return { lead: merged, duplicate: true };
+  }
 
   // 2) New lead.
   const lead = await Lead.create({

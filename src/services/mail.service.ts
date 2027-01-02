@@ -13,9 +13,28 @@ function getTransporter(): Transporter | null {
         port: env.mail.port,
         secure: env.mail.secure,
         auth: env.mail.user ? { user: env.mail.user, pass: env.mail.pass } : undefined,
+        // Fail fast (and visibly) when the host blocks SMTP, instead of hanging for minutes.
+        connectionTimeout: 15_000,
+        greetingTimeout: 15_000,
+        socketTimeout: 30_000,
       })
     : null;
   return transporter;
+}
+
+/* ───────── Delivery status (shown in the admin panel) ───────── */
+
+type Outcome = { at: string; ok: boolean; detail: string };
+const state: { login?: Outcome; lastSend?: Outcome } = {};
+
+/** Gmail's reply without the noise, e.g. "535-5.7.8 Username and Password not accepted". */
+function describe(err: unknown) {
+  const e = err as { code?: string; responseCode?: number; response?: string; message?: string };
+  return [e.code, e.responseCode, (e.response ?? e.message ?? String(err)).replace(/\s+/g, " ").slice(0, 300)].filter(Boolean).join(" · ");
+}
+
+function record(kind: "login" | "lastSend", ok: boolean, detail: string) {
+  state[kind] = { at: new Date().toISOString(), ok, detail };
 }
 
 const escapeHtml = (s: string) =>
@@ -30,13 +49,18 @@ const TYPE_LABEL: Record<ILead["type"], string> = {
 };
 
 /**
- * Alerts the sales team about a new lead. Never throws: a mail outage must not
+ * Alerts the sales team about a lead. Never throws: a mail outage must not
  * make the visitor's form submission fail. The lead is already safely stored.
+ * `repeat` is set when the same person sent the form again within 24 h (their lead was updated).
  */
-export async function notifyNewLead(lead: Pick<ILead, "type" | "name" | "phone" | "email" | "interest" | "message" | "projectName" | "visit" | "solar" | "quote"> & { _id: unknown }) {
+export async function notifyNewLead(
+  lead: Pick<ILead, "type" | "name" | "phone" | "email" | "interest" | "message" | "projectName" | "visit" | "solar" | "quote"> & { _id: unknown },
+  opts: { repeat?: number } = {},
+) {
   const tx = getTransporter();
   if (!tx || env.mail.notifyTo.length === 0) {
-    logger.debug({ leadId: String(lead._id) }, "Lead notification skipped (SMTP not configured)");
+    logger.warn({ leadId: String(lead._id) }, "Lead notification skipped (SMTP not configured)");
+    record("lastSend", false, "SMTP is not configured on the server (SMTP_HOST is empty)");
     return;
   }
 
@@ -58,7 +82,8 @@ export async function notifyNewLead(lead: Pick<ILead, "type" | "name" | "phone" 
     ],
     ["Message", lead.message],
   ];
-  const html = `<h2 style="font-family:sans-serif">${TYPE_LABEL[lead.type]}</h2><table style="font-family:sans-serif;border-collapse:collapse">${rows
+  const title = opts.repeat ? `${TYPE_LABEL[lead.type]} (sent again, ${opts.repeat}× in 24 h)` : TYPE_LABEL[lead.type];
+  const html = `<h2 style="font-family:sans-serif">${title}</h2><table style="font-family:sans-serif;border-collapse:collapse">${rows
     .filter(([, v]) => v)
     .map(
       ([k, v]) =>
@@ -70,16 +95,64 @@ export async function notifyNewLead(lead: Pick<ILead, "type" | "name" | "phone" 
     const info = await tx.sendMail({
       from: env.mail.from,
       to: env.mail.notifyTo,
-      subject: `${TYPE_LABEL[lead.type]}: ${lead.name.replace(/[\r\n]/g, " ")}`,
+      subject: `${opts.repeat ? "Repeat: " : ""}${TYPE_LABEL[lead.type]}: ${lead.name.replace(/[\r\n]/g, " ")}`,
       html,
       ...(lead.email ? { replyTo: lead.email } : {}),
     });
     logger.info({ leadId: String(lead._id), to: env.mail.notifyTo, messageId: info.messageId }, "Lead notification sent");
+    record("lastSend", true, `Lead alert sent to ${env.mail.notifyTo.join(", ")}`);
   } catch (err) {
     logger.error({ err, leadId: String(lead._id) }, "Failed to send lead notification");
+    record("lastSend", false, describe(err));
   }
 
-  if (lead.email) await acknowledgeLead(tx, lead);
+  // The visitor is thanked once, not on every repeat.
+  if (lead.email && !opts.repeat) await acknowledgeLead(tx, lead);
+}
+
+/** Admin panel: is e-mail set up, does the login work, and how did the last lead alert go? */
+export async function mailStatus() {
+  const tx = getTransporter();
+  if (tx) {
+    try {
+      await tx.verify();
+      record("login", true, "The mail server accepted the login");
+    } catch (err) {
+      record("login", false, describe(err));
+    }
+  }
+  return {
+    configured: Boolean(tx),
+    host: env.mail.host,
+    port: env.mail.port,
+    secure: env.mail.secure,
+    user: env.mail.user,
+    passwordSet: Boolean(env.mail.pass),
+    from: env.mail.from,
+    notifyTo: env.mail.notifyTo,
+    login: state.login ?? null,
+    lastSend: state.lastSend ?? null,
+  };
+}
+
+/** Admin panel "Send test email": throws with the mail server's own reason on failure. */
+export async function sendTestMail() {
+  const tx = getTransporter();
+  if (!tx) throw new Error("SMTP is not configured on the server: set SMTP_HOST, SMTP_USER and SMTP_PASS (or SMTP_PASSWORD), then restart.");
+  if (!env.mail.notifyTo.length) throw new Error("Nobody to send to: set LEAD_NOTIFY_TO (or SMTP_USER).");
+  try {
+    const info = await tx.sendMail({
+      from: env.mail.from,
+      to: env.mail.notifyTo,
+      subject: "Test email from the Sunvika website",
+      text: `This is a test from the Sunvika admin panel (${new Date().toISOString()}).\nIf you can read it, website lead alerts will reach this inbox.`,
+    });
+    record("lastSend", true, `Test email sent to ${env.mail.notifyTo.join(", ")}`);
+    return { to: env.mail.notifyTo, messageId: info.messageId };
+  } catch (err) {
+    record("lastSend", false, describe(err));
+    throw new Error(describe(err), { cause: err });
+  }
 }
 
 const ACK_LINE: Record<ILead["type"], string> = {
@@ -128,7 +201,9 @@ export async function checkMail() {
   try {
     await tx.verify();
     logger.info({ host: env.mail.host, user: env.mail.user, notifyTo: env.mail.notifyTo }, "Email: SMTP login OK");
+    record("login", true, "The mail server accepted the login");
   } catch (err) {
     logger.error({ err, host: env.mail.host, user: env.mail.user }, "Email: SMTP login failed. Lead alerts will not be sent.");
+    record("login", false, describe(err));
   }
 }
