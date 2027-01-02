@@ -48,6 +48,8 @@ export interface ISiteSettings {
   seo: { title?: string; description?: string; keywords: string[]; ogImage?: string };
   /** Company brochure (PDF in the media library). Empty url hides the website's download button. */
   brochure: { url?: string; label?: string };
+  /** Rate card (PDF in the media library): the estimator page's download button. Empty url hides it. */
+  rateCard: { url?: string; label?: string };
   updatedBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -118,6 +120,7 @@ const siteSettingsSchema = new Schema<ISiteSettings>(
       sub,
     ),
     brochure: new Schema({ url: str(500), label: str(40) }, sub),
+    rateCard: new Schema({ url: str(500), label: str(40) }, sub),
     updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true, toJSON: { versionKey: false } },

@@ -34,6 +34,15 @@ const icon = Joi.string()
   .pattern(/^[A-Za-z0-9]+$/)
   .messages({ "string.pattern.base": "must be an icon name such as ShieldCheck" });
 
+/** A downloadable PDF (brochure, rate card): uploaded to the media library (S3), or a link. Empty hides its button. */
+const pdfDownload = Joi.object({
+  url: mediaUrl
+    .allow("")
+    .custom((v: string, h) => (v === "" || /\.pdf($|[?#])/i.test(v) ? v : h.error("any.invalid")))
+    .messages({ "any.invalid": "must be a PDF file" }),
+  label: Joi.string().trim().min(2).max(40).allow(""),
+});
+
 const sections = {
   company: Joi.object({
     name: Joi.string().trim().min(2).max(60).required(),
@@ -115,14 +124,8 @@ const sections = {
     keywords: Joi.array().items(Joi.string().trim().max(40)).max(20).default([]),
     ogImage: mediaUrl.allow(""),
   }),
-  brochure: Joi.object({
-    /** A PDF: uploaded to the media library (S3), or a link. Empty hides the download button. */
-    url: mediaUrl
-      .allow("")
-      .custom((v: string, h) => (v === "" || /\.pdf($|[?#])/i.test(v) ? v : h.error("any.invalid")))
-      .messages({ "any.invalid": "must be a PDF file" }),
-    label: Joi.string().trim().min(2).max(40).allow(""),
-  }),
+  brochure: pdfDownload,
+  rateCard: pdfDownload,
 };
 
 export const SITE_SECTIONS = Object.keys(sections) as (keyof typeof sections)[];

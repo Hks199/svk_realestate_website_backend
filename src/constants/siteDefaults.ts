@@ -148,4 +148,5 @@ export const SITE_DEFAULTS: SiteContent = {
     ogImage: "",
   },
   brochure: { url: "", label: "Brochure" },
+  rateCard: { url: "", label: "Download rate card" },
 };
