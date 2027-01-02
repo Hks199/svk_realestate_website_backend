@@ -74,6 +74,25 @@ jobs:
           ssh -i "$HOME/.ssh/ec2_deploy_key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$EC2_USER@$EC2_HOST" \
             "test -f '$EC2_DEPLOY_PATH/.env' || { echo 'Create and configure .env on EC2 before deploying' >&2; exit 1; }"
 
+      - name: Check server SMTP configuration
+        run: |
+          ssh -i "$HOME/.ssh/ec2_deploy_key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$EC2_USER@$EC2_HOST" \
+            "bash -s -- '$EC2_DEPLOY_PATH/.env'" <<'REMOTE'
+          set -euo pipefail
+          env_file="$1"
+          for key in SMTP_HOST SMTP_USER; do
+            if ! grep -qE "^${key}=.+" "$env_file"; then
+              echo "Missing SMTP setting in the EC2 .env: $key" >&2
+              exit 1
+            fi
+          done
+          if ! grep -qE '^(SMTP_PASS|SMTP_PASSWORD)=.+' "$env_file"; then
+            echo "Missing SMTP_PASS (or SMTP_PASSWORD) in the EC2 .env" >&2
+            exit 1
+          fi
+          echo "SMTP host, user, and password are configured in the EC2 .env."
+          REMOTE
+
       - name: Copy application to EC2
         run: |
           set -euo pipefail
@@ -121,6 +140,10 @@ jobs:
               caddy_status=$(docker inspect --format '{{.State.Health.Status}}' "$caddy_id" 2>/dev/null || true)
             fi
             if [ "$api_status" = "healthy" ] && [ "$nginx_status" = "healthy" ] && [ "$caddy_status" = "healthy" ]; then
+              if ! docker exec "$container_id" node -e 'const missing = ["SMTP_HOST", "SMTP_USER"].filter((key) => !process.env[key]); if (!process.env.SMTP_PASS && !process.env.SMTP_PASSWORD) missing.push("SMTP_PASS (or SMTP_PASSWORD)"); if (missing.length) { console.error(`Missing SMTP settings in the running API container: ${missing.join(", ")}`); process.exit(1); }'; then
+                exit 1
+              fi
+              echo "SMTP settings are loaded by the running API container."
               docker compose ps
               docker image prune -f
               exit 0

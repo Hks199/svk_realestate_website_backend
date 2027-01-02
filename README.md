@@ -210,6 +210,18 @@ Add these **repository variables** under **Settings â†’ Secrets and variables â†
 
 Push to `main` to run lint, type-check, tests, and build. Only if those steps pass will GitHub Actions copy the source to EC2 and rebuild and restart the containers there. The workflow deliberately excludes `.env`, `.env.*`, uploads, and local dependencies. Configure the instance `.env` once; subsequent deployments leave it untouched. Check **Actions** in GitHub for deployment logs.
 
+#### SMTP settings
+
+Keep SMTP credentials in the EC2 instance's protected `/opt/sunvika-realestate-backend/.env`; do not commit them or add the SMTP password to GitHub Actions. The deployment workflow intentionally excludes `.env` so application releases cannot overwrite production credentials. It checks that `SMTP_HOST`, `SMTP_USER`, and either `SMTP_PASS` or `SMTP_PASSWORD` exist on EC2 and are loaded by the running API container.
+
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, and `SMTP_PASS` in that server file. Use a provider-issued app password for Gmail/Google Workspace, not the normal account password. `LEAD_NOTIFY_TO` is optional and defaults to `SMTP_USER`. After changing these settings, recreate the API container:
+
+```bash
+cd /opt/sunvika-realestate-backend
+docker compose up -d --force-recreate api
+docker compose restart nginx
+```
+
 After a successful deployment, check `https://api.sunvikahomes.com/health` and `https://api.sunvikahomes.com/ready`.
 
 The Nginx container proxies requests to the API, while Caddy handles public HTTP/HTTPS and automatic certificate renewal. Keep the Caddy data volume (`caddy_data`) so certificates persist across deployments.
